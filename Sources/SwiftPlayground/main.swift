@@ -1,6 +1,6 @@
 import CSQLite
 
-Var databse: OpaquePointer?
+var database: OpaquePointer?
 
 func connectToDatabase () {
     let databasepath = "recipes.db"
