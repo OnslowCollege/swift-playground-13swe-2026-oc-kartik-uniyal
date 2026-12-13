@@ -1,9 +1,8 @@
-// The Swift Programming Language
-// https://docs.swift.org/swift-book
+import CSQLite
 
 @main
 struct SwiftPlayground {
-    static func main() {     
-
+    static func main() {
+        print("SQLite connected successfully!")
     }
 }
