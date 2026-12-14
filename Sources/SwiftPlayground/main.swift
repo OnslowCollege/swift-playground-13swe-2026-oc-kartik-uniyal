@@ -126,16 +126,71 @@ func addRecipeIngredient(recipeID: Int, ingredientID: Int, quantity: Double, uni
     }
 }
 
-print("Enter recipe name: ")
-let recipeName = readLine() ?? ""
+func displayRecipe(id: Int) {
+    do {
+        let recipe = try dbQueue.read { db in
+        try Recipe.fetchOne(db, key: id)
+        }
+        if let recipe = recipe {
+            print("Recipe: \(recipe.name)")
+            print("Instructions: \(recipe.instructions)")
+        } else {
+            print("Recipe not found")
+        }
+    }catch {
+        print("Error displaying recipe: \(error)")
+    }
+}
 
-print("Enter recipe instruction: ")
-let recipeInstructions = readLine() ?? ""
+func searchRecipes(searchTerm: String) {
+    do {
+        let recipes = try dbQueue.read { db in
+        try Recipe.filter(
+            Column("name").like("%\(searchTerm)%")
+        ).fetchAll(db)
+        }
+        for recipe in recipes {
+            print("ID: \(recipe.id ?? 0)")
+            print("Recipe: \(recipe.name)")
+            print("Instructiosn: \(recipe.instructions)")
+        }
+    } catch{
+    print("Error searching recipes \(error)")
+} 
+}
 
-print("Enter ingredient name")
-let ingredientName = readLine() ?? ""
+print("--------- RECIPE STORAGE SYSTEM ---------")
+print("1. View a recipe")
+print("2. Add a recipe")
+print("3. Search a recipe")
+print("4. Exit")
 
-addRecipe(name: recipeName, instructions: recipeInstructions)
-addIngredient(name: ingredientName)
+print("Please choose an option: ")
+let choice = readLine()
 
-addRecipeIngredient(recipeID: 1, ingredientID: 1, quantity: 2, unit: "cups")
+switch choice {
+    case "1":
+    print("Enter recipe ID: ")
+    if let input = readLine(), let id = Int(input) {
+        displayRecipe(id: id)
+    }else {
+        print("Invalid recipe ID")
+    }
+    case "2":
+    print("Enter recipe name: ")
+    let name = readLine() ?? ""
+
+    print("Enter recipe instructions: ")
+    let instructions = readLine() ?? ""
+
+    addRecipe(name: name, instructions: instructions)
+    case "3":
+    print("Enter recipe name to search")
+    let searchTerm = readLine() ?? ""
+
+    searchRecipes(searchTerm: searchTerm)
+    case "4":
+    print("Thank you for using the system")
+    default:
+    print("Invalid option")
+}
