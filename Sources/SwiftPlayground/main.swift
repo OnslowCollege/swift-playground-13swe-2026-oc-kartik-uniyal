@@ -63,7 +63,7 @@ func addRecipe(name: String, instructions: String) -> Int? {
             )
 
             try recipe.insert(db)
-    
+
             return Int(db.lastInsertedRowID)
         }
 
@@ -99,11 +99,11 @@ func addIngredient(name: String) -> Int? {
 func getIngredientID(name: String) -> Int? {
     do {
         return try dbQueue.read { db in
-        try Ingredients
-        .filter(Column("name") == name)
-        .fetchOne(db)?.id
+            try Ingredients
+                .filter(Column("name") == name)
+                .fetchOne(db)?.id
         }
-    }catch {
+    } catch {
         print("Error finding ingrediant")
         return nil
     }
@@ -134,7 +134,7 @@ struct recipeIngredient: Identifiable, Codable, FetchableRecord, PersistableReco
 func addRecipeIngredient(recipeID: Int, ingredientID: Int, quantity: Double, unit: String) {
     do {
         try dbQueue.write { db in
-            var recipeIngredient = recipeIngredient(
+            let recipeIngredient = recipeIngredient(
                 id: nil,
                 recipeID: recipeID,
                 ingredientID: ingredientID,
@@ -159,24 +159,52 @@ func displayRecipe(id: Int) {
             print("Ingredients")
 
             let ingredients = try dbQueue.read { db in
-            try Row.fetchAll(db, sql: """
-            SELECT ingredients.name, recipeIngredients.quantity, recipeIngredients.unit FROM ingredients
-            JOIN recipeIngredients ON ingredients.id = recipeIngredients.ingredientID
-            WHERE recipeIngredients.recipeID = ? 
-            """, arguments: [id])
-        }
-        for ingrediant in ingredients {
-            print("- \(ingrediant["quantity"] as Double) \(ingrediant ["unit"] as String) \(ingrediant["name"] as String)")
-        }
+                try Row.fetchAll(
+                    db,
+                    sql: """
+                        SELECT ingredients.name, recipeIngredients.quantity, recipeIngredients.unit FROM ingredients
+                        JOIN recipeIngredients ON ingredients.id = recipeIngredients.ingredientID
+                        WHERE recipeIngredients.recipeID = ? 
+                        """, arguments: [id])
+            }
+            for ingrediant in ingredients {
+                print(
+                    "- \(ingrediant["quantity"] as Double) \(ingrediant ["unit"] as String) \(ingrediant["name"] as String)"
+                )
+            }
 
-        print("\nINSTRUCTIONS")
-        print(recipe.instructions)
+            print("\nINSTRUCTIONS")
+            print(recipe.instructions)
         } else {
             print("Recipe not found")
         }
     } catch {
         print("Error displaying recipe: \(error)")
     }
+}
+
+func displayRecentRecipes() {
+    do {
+        let recipes = try dbQueue.read { db in
+            try Recipe
+                .order(Column("dateAdded").desc)
+                .limit(5)
+                .fetchAll(db)
+        }
+        print("\nRECENTLY ADDED RECIPES")
+
+        for recipe in recipes {
+            print("\(recipe.id ?? 0). \(recipe.name)")
+        }
+    } catch {
+        print("Error displaying recent recipes: \(error)")
+    }
+}
+
+func clearScreen() {
+    print("\nPress enter to continue")
+    _ = readLine()
+    print("\u{001B}[H\u{001B}[2J", terminator: "")
 }
 
 func searchRecipes(searchTerm: String) {
@@ -186,9 +214,23 @@ func searchRecipes(searchTerm: String) {
     }
     do {
         let recipes = try dbQueue.read { db in
-            try Recipe.filter(
-                Column("name").like("%\(searchTerm)%")
-            ).fetchAll(db)
+            try Recipe.fetchAll(
+                db,
+                sql: """
+                    SELECT DISTINCT recipes.*
+                    FROM recipes 
+                    LEFT JOIN recipeIngredients ON recipes.id = recipeIngredients.recipeID
+                    LEFT JOIN ingredients ON recipeIngredients.ingredientID = ingredients.id
+                    WHERE recipes.name LIKE ?
+                    OR ingredients.name LIKE ?
+                    OR recipes.instructions LIKE ?
+                    """,
+                arguments: [
+                    "%\(searchTerm)%",
+                    "%\(searchTerm)%",
+                    "%\(searchTerm)%",
+
+                ])
         }
         if recipes.isEmpty {
             print("No recipes found. Please try search something else")
@@ -204,70 +246,86 @@ func searchRecipes(searchTerm: String) {
     }
 }
 
-print("--------- RECIPE STORAGE SYSTEM ---------")
-print("1. View a recipe")
-print("2. Add a recipe")
-print("3. Search a recipe")
-print("4. Exit")
+var running = true
 
-print("Please choose an option: ")
-let choice = readLine()
+while running {
+    print("--------- RECIPE STORAGE SYSTEM ---------")
+    print("1. View a recipe")
+    print("2. Add a recipe")
+    print("3. Search a recipe")
+    print("4. View the 5 most recently added recipes")
+    print("5. Exit")
 
-switch choice {
-case "1":
-    print("Enter recipe ID: ")
-    if let input = readLine(), let id = Int(input) {
-        displayRecipe(id: id)
-    } else {
-        print("Invalid recipe ID")
-    }
-case "2":
-    print("Enter recipe name: ")
-    let name = readLine() ?? ""
+    print("Please choose an option: ")
+    let choice = readLine()
 
-    if name.trimmingCharacters(in: .whitespaces).isEmpty {
-        print("Recipe name cannot be empty")
-    } else {
-        print("Enter recipe instructions")
-        let instructions = readLine() ?? ""
-
-        if instructions.trimmingCharacters(in: .whitespaces).isEmpty {
-            print("Recipe instructions cannot be empty")
+    switch choice {
+    case "1":
+        print("Enter recipe ID: ")
+        if let input = readLine(), let id = Int(input) {
+            displayRecipe(id: id)
+            clearScreen()
         } else {
-            if let recipeID = addRecipe(name: name, instructions: instructions) {
-                print("Enter ingredients (type done when finished): ")
+            print("Invalid recipe ID")
+        }
+    case "2":
+        print("Enter recipe name: ")
+        let name = readLine() ?? ""
 
-                while true{
-                    print("Ingredient name: ")
-                    let ingrediantName = readLine() ?? ""
+        if name.trimmingCharacters(in: .whitespaces).isEmpty {
+            print("Recipe name cannot be empty")
+        } else {
+            print("Enter recipe instructions")
+            let instructions = readLine() ?? ""
 
-                    if ingrediantName.lowercased() == "done" {
-                        break
-                    }
+            if instructions.trimmingCharacters(in: .whitespaces).isEmpty {
+                print("Recipe instructions cannot be empty")
+            } else {
+                if let recipeID = addRecipe(name: name, instructions: instructions) {
+                    print("Enter ingredients (type done when finished): ")
 
-                    addIngredient(name: ingrediantName)
-                    if let ingredientID = getIngredientID(name: ingrediantName) {
-                        print("Quantity: ")
-                        let quantity = Double(readLine() ?? "") ?? 0
+                    while true {
+                        print("Ingredient name: ")
+                        let ingrediantName = readLine() ?? ""
 
-                        print("Unit (g, kg, mL, L, t, T, cup): ")
-                        let unit = readLine() ?? ""
+                        if ingrediantName.lowercased() == "done" {
+                            break
+                        }
 
-                        addRecipeIngredient(recipeID: recipeID, ingredientID: ingredientID, quantity: quantity, unit: unit)
+                        _ = addIngredient(name: ingrediantName)
+                        if let ingredientID = getIngredientID(name: ingrediantName) {
+                            print("Quantity: ")
+                            let quantity = Double(readLine() ?? "") ?? 0
 
-            
+                            print("Unit (g, kg, mL, L, t, T, cup): ")
+                            let unit = readLine() ?? ""
+
+                            addRecipeIngredient(
+                                recipeID: recipeID, ingredientID: ingredientID, quantity: quantity,
+                                unit: unit)
+
+                        }
                     }
                 }
             }
-        }
-    }
-case "3":
-    print("Enter recipe name to search")
-    let searchTerm = readLine() ?? ""
+            clearScreen()
 
-    searchRecipes(searchTerm: searchTerm)
-case "4":
-    print("Thank you for using the system")
-default:
-    print("Invalid option")
+        }
+    case "3":
+        print("Enter recipe name to search")
+        let searchTerm = readLine() ?? ""
+
+        searchRecipes(searchTerm: searchTerm)
+        clearScreen()
+
+    case "4":
+        displayRecentRecipes()
+        clearScreen()
+
+    case "5":
+        print("Thank you for using the system")
+        running = false
+    default:
+        print("Invalid option")
+    }
 }
